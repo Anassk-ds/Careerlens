@@ -32,8 +32,8 @@ export function RoleMatchesView({
           return (
             <article
               key={role.id}
-              className={`rounded-xl border bg-white p-6 transition-colors ${
-                isTarget ? 'border-[#1D4ED8]' : 'border-[#E2E6EC]'
+              className={`cl-card cl-card-interactive p-6 ${
+                isTarget ? '!border-[#1D4ED8]' : ''
               }`}
             >
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -58,8 +58,8 @@ export function RoleMatchesView({
                 </div>
 
                 {/* Match percentage & primary action */}
-                <div className="flex items-center lg:flex-col lg:items-end justify-between gap-3 shrink-0">
-                  <div className="text-left lg:text-right">
+                <div className="flex items-center lg:flex-col lg:items-end justify-between gap-3 shrink-0 lg:min-w-[190px]">
+                  <div className="text-left lg:text-right w-full max-w-[140px]">
                     <div
                       className={`font-display text-[32px] font-semibold leading-none tabular-nums ${
                         isTarget ? 'text-[#1D4ED8]' : 'text-[#0F172A]'
@@ -68,6 +68,14 @@ export function RoleMatchesView({
                       {role.matchScore}%
                     </div>
                     <div className="mt-1 text-[12px] text-[#64748B]">profile match</div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E2E6EC]">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          isTarget ? 'bg-[#1D4ED8]' : 'bg-[#475569]'
+                        }`}
+                        style={{ width: `${Math.max(4, Math.min(100, role.matchScore))}%` }}
+                      />
+                    </div>
                   </div>
 
                   {isTarget ? (

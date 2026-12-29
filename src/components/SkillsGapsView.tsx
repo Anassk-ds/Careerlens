@@ -182,9 +182,43 @@ export function SkillsGapsView({ saved, onSelectTargetRole }: SkillsGapsViewProp
         )}
       </div>
 
+      {/* Gap readiness proportion bar */}
+      {subTab === 'gaps' && analysis.skillGaps.length > 0 && (
+        <div className="cl-card p-5 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 text-[13px]">
+            <span className="font-medium text-[#0F172A]">
+              Target role readiness ({activeRole?.title ?? 'Selected role'})
+            </span>
+            <span className="font-mono text-[#475569] tabular-nums">
+              {matchedCount} matched · {partialCount} partial · {missingCount} missing
+            </span>
+          </div>
+          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#F1F4F8] gap-[2px]">
+            {matchedCount > 0 && (
+              <div
+                style={{ width: `${(matchedCount / analysis.skillGaps.length) * 100}%` }}
+                className="h-full bg-[#15803D] first:rounded-l-full last:rounded-r-full transition-all duration-300"
+              />
+            )}
+            {partialCount > 0 && (
+              <div
+                style={{ width: `${(partialCount / analysis.skillGaps.length) * 100}%` }}
+                className="h-full bg-[#B45309] first:rounded-l-full last:rounded-r-full transition-all duration-300"
+              />
+            )}
+            {missingCount > 0 && (
+              <div
+                style={{ width: `${(missingCount / analysis.skillGaps.length) * 100}%` }}
+                className="h-full bg-[#BE123C] first:rounded-l-full last:rounded-r-full transition-all duration-300"
+              />
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Main data table */}
       {subTab === 'skills' ? (
-        <div className="overflow-hidden rounded-xl border border-[#E2E6EC] bg-white">
+        <div className="cl-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -248,7 +282,7 @@ export function SkillsGapsView({ saved, onSelectTargetRole }: SkillsGapsViewProp
           </div>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-[#E2E6EC] bg-white">
+        <div className="cl-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>

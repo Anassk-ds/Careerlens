@@ -14,7 +14,7 @@ export function EmptyState({
   onAction,
 }: EmptyStateProps) {
   return (
-    <div className="mx-auto max-w-xl rounded-xl border border-[#E2E6EC] bg-white px-8 py-14 text-center">
+    <div className="mx-auto max-w-xl cl-card px-8 py-14 text-center">
       <h2 className="font-display text-2xl font-semibold tracking-tight text-[#0F172A]">
         {title}
       </h2>

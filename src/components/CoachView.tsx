@@ -70,7 +70,7 @@ export function CoachView({
       </div>
 
       {/* Chat transcript frame */}
-      <div className="flex-1 overflow-y-auto rounded-xl border border-[#E2E6EC] bg-white p-6 space-y-5">
+      <div className="flex-1 overflow-y-auto cl-card p-6 space-y-5">
         {saved.chatHistory.length === 0 ? (
           <div className="py-8 space-y-6">
             <div className="max-w-xl">
@@ -163,7 +163,7 @@ export function CoachView({
         <button
           type="submit"
           disabled={isSending || !draft.trim()}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-5 py-3 text-[14px] font-medium text-white hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+          className="cl-btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-3 text-[14px] font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
         >
           <Send className="h-4 w-4" />
           <span>Send</span>

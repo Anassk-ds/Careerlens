@@ -452,6 +452,12 @@ const ALLOWED_MIME_TYPES = new Set(['application/pdf', 'text/plain', 'text/markd
 async function startServer(): Promise<void> {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', async (_req: Request, res: Response) => {

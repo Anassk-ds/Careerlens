@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Menu, Download, Plus, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { Menu, Download, Printer, Plus, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { OverviewView } from './components/OverviewView';
 import { ResumeStudioView } from './components/ResumeStudioView';
@@ -497,7 +497,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#0F172A]">
+    <div className="min-h-screen bg-transparent text-[#0B1220]">
       <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}
@@ -513,15 +513,15 @@ export default function App() {
         onCloseMobile={() => setMobileOpen(false)}
       />
 
-      <div className="lg:pl-64 flex flex-col min-h-screen">
-        {/* Single-row top workspace header */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-[#E2E6EC] bg-white/95 backdrop-blur-xs px-4 sm:px-6 lg:px-8">
+      <div className="lg:pl-64 print-full flex flex-col min-h-screen">
+        {/* Single-row frosted glass top header */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-[#DCE3EC] bg-white/85 backdrop-blur-md px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E6EC] text-[#334155] hover:bg-[#F7F8FA]"
+              className="lg:hidden inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DCE3EC] bg-white text-[#334155] hover:bg-[#F1F5F9]"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -529,10 +529,10 @@ export default function App() {
               <span className="hidden sm:inline text-[#64748B] whitespace-nowrap">
                 CareerLens
               </span>
-              <span className="hidden sm:inline text-[#CBD2DC]" aria-hidden="true">
+              <span className="hidden sm:inline text-[#CBD5E1]" aria-hidden="true">
                 /
               </span>
-              <span className="font-medium text-[#0F172A] truncate">
+              <span className="font-semibold text-[#0B1220] truncate">
                 {VIEW_LABELS[activeView]}
               </span>
             </div>
@@ -540,19 +540,29 @@ export default function App() {
 
           <div className="flex items-center gap-2.5 shrink-0">
             {activeAnalysis && (
-              <button
-                type="button"
-                onClick={() => exportRoadmapMarkdown(activeAnalysis)}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[#CBD2DC] bg-white px-3.5 py-2 text-[13px] font-medium text-[#0F172A] hover:bg-[#F7F8FA] transition-colors whitespace-nowrap shrink-0"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Export Plan</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2 text-[13px] font-medium text-[#0B1220] hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Print PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportRoadmapMarkdown(activeAnalysis)}
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2 text-[13px] font-medium text-[#0B1220] hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export Plan</span>
+                </button>
+              </>
             )}
             <button
               type="button"
               onClick={() => setActiveView('studio')}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-[13px] font-medium text-white hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0"
+              className="cl-btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>New Analysis</span>
@@ -566,7 +576,7 @@ export default function App() {
             {notice && (
               <div
                 role="status"
-                className={`mb-6 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px] ${
+                className={`no-print mb-6 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px] ${
                   notice.type === 'success'
                     ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]'
                     : 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]'
@@ -591,7 +601,9 @@ export default function App() {
               </div>
             )}
 
-            {renderMainContent()}
+            <div key={`${activeView}-${activeId ?? 'none'}`} className="animate-view-enter">
+              {renderMainContent()}
+            </div>
           </div>
         </main>
       </div>

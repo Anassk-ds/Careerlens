@@ -40,34 +40,34 @@ export function RoadmapView({
 
   return (
     <div className="space-y-6">
-      {/* Editorial roadmap hero strip */}
-      <section className="overflow-hidden rounded-xl border border-[#E2E6EC] bg-white grid grid-cols-1 lg:grid-cols-12 items-stretch">
-        <div className="lg:col-span-8 p-6 sm:p-8 flex flex-col justify-between gap-5">
+      {/* Editorial dark roadmap hero strip */}
+      <section className="cl-hero-dark overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
+        <div className="lg:col-span-8 p-7 sm:p-9 flex flex-col justify-between gap-5">
           <div>
-            <p className="text-[13px] font-medium text-[#1D4ED8]">
+            <p className="text-[13px] font-medium tracking-wide text-[#93C5FD]">
               Personalized Learning Plan · {activeRole?.title ?? 'Career Path'}
             </p>
-            <h1 className="mt-1.5 font-display text-[30px] font-semibold tracking-tight text-[#0F172A]">
+            <h1 className="mt-1.5 font-display text-[32px] font-semibold tracking-tight text-white">
               Your 12-Week Execution Roadmap
             </h1>
-            <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-[#475569]">
+            <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-[#CBD5E1]">
               Sequenced milestones to close priority gaps and ship portfolio evidence tailored to{' '}
-              {activeRole?.title ?? 'your target role'}. Progress saves automatically in your browser.
+              {activeRole?.title ?? 'your target role'}. Progress saves automatically as you check off tasks.
             </p>
           </div>
 
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-3 text-[13px]">
-              <span className="font-medium text-[#0F172A] tabular-nums">
+              <span className="font-medium text-white tabular-nums">
                 {completedCount} of {allTasks.length} tasks completed ({progressPct}%)
               </span>
-              <span className="font-mono text-[#64748B] tabular-nums">
+              <span className="font-mono text-[#93C5FD] tabular-nums">
                 {completedHours}h / {totalHours}h logged
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E6EC]">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/15">
               <div
-                className="h-full rounded-full bg-[#1D4ED8] transition-all duration-300"
+                className="cl-progress-fill h-full rounded-full transition-all duration-300"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -78,7 +78,7 @@ export function RoadmapView({
               type="button"
               disabled={isRegenerating}
               onClick={onRegenerateRoadmap}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#0F172A] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1E293B] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+              className="cl-btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold whitespace-nowrap shrink-0 disabled:opacity-60"
             >
               {isRegenerating ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -90,7 +90,7 @@ export function RoadmapView({
             <button
               type="button"
               onClick={() => exportRoadmapMarkdown(saved)}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#CBD2DC] bg-white px-4 py-2 text-[13px] font-medium text-[#0F172A] hover:bg-[#F7F8FA] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-[13px] font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Export Markdown</span>
@@ -146,11 +146,20 @@ export function RoadmapView({
       <div className="space-y-5">
         {visiblePhases.map((phase) => {
           const phaseHours = phase.tasks.reduce((sum, t) => sum + t.estimatedHours, 0);
+          const phaseDone = phase.tasks.filter((t) => completedSet.has(t.id)).length;
+          const phasePct =
+            phase.tasks.length > 0 ? Math.round((phaseDone / phase.tasks.length) * 100) : 0;
           return (
             <section
               key={phase.id}
-              className="rounded-xl border border-[#E2E6EC] bg-white overflow-hidden"
+              className="cl-card overflow-hidden"
             >
+              <div className="h-1 w-full bg-[#F1F4F8]">
+                <div
+                  className="h-full bg-[#1D4ED8] transition-all duration-300"
+                  style={{ width: `${phasePct}%` }}
+                />
+              </div>
               <div className="p-6 border-b border-[#E2E6EC] flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div className="max-w-3xl">
                   <div className="text-[12.5px] font-medium text-[#64748B] tabular-nums">
@@ -159,6 +168,8 @@ export function RoadmapView({
                     {phase.timeframe}
                     <span aria-hidden="true"> · </span>
                     {phaseHours} hours total
+                    <span aria-hidden="true"> · </span>
+                    {phaseDone}/{phase.tasks.length} done
                   </div>
                   <h2 className="mt-1 font-display text-[21px] font-semibold text-[#0F172A]">
                     {phase.title}
@@ -190,7 +201,7 @@ export function RoadmapView({
                           aria-hidden="true"
                           className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
                             checked
-                              ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
+                              ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white animate-check-pop'
                               : 'border-[#CBD2DC] bg-white'
                           }`}
                         >

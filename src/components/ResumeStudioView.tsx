@@ -165,31 +165,31 @@ export function ResumeStudioView({
 
   return (
     <div className="space-y-8">
-      {/* Split Editorial Hero Banner */}
-      <section className="overflow-hidden rounded-xl border border-[#E2E6EC] bg-white grid grid-cols-1 lg:grid-cols-12 items-stretch">
-        <div className="lg:col-span-7 p-7 sm:p-9 flex flex-col justify-center">
-          <p className="text-[13px] font-medium text-[#1D4ED8]">
+      {/* Bold Dark Editorial Split Hero Banner */}
+      <section className="cl-hero-dark overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
+        <div className="lg:col-span-7 p-8 sm:p-11 flex flex-col justify-center">
+          <p className="text-[13px] font-medium tracking-wide text-[#93C5FD]">
             Resume Intelligence & Career Planning
           </p>
-          <h1 className="mt-2 font-display text-[32px] sm:text-[38px] font-semibold leading-[1.12] tracking-tight text-[#0F172A]">
+          <h1 className="mt-2.5 font-display text-[34px] sm:text-[42px] font-semibold leading-[1.08] tracking-tight text-white">
             Turn your student resume into a clear career roadmap.
           </h1>
-          <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#475569]">
+          <p className="mt-4 max-w-xl text-[15.5px] leading-relaxed text-[#CBD5E1]">
             Upload a PDF or paste your resume below. CareerLens extracts verified skills, ranks
             realistic early-career roles, surfaces skill gaps, and builds a week-by-week learning
             plan tailored to your background.
           </p>
-          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[#475569]">
+          <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-medium text-[#93C5FD]">
             <span>Skill Extraction</span>
-            <span aria-hidden="true" className="text-[#CBD2DC]">·</span>
+            <span aria-hidden="true" className="text-white/25">·</span>
             <span>Role Matching</span>
-            <span aria-hidden="true" className="text-[#CBD2DC]">·</span>
+            <span aria-hidden="true" className="text-white/25">·</span>
             <span>Gap Analysis</span>
-            <span aria-hidden="true" className="text-[#CBD2DC]">·</span>
+            <span aria-hidden="true" className="text-white/25">·</span>
             <span>Actionable Roadmap</span>
           </div>
         </div>
-        <div className="lg:col-span-5 relative min-h-[220px] lg:min-h-full bg-[#E2E6EC]">
+        <div className="lg:col-span-5 relative min-h-[240px] lg:min-h-full bg-[#0F172A]">
           <img
             src={HERO_IMG}
             alt="Minimalist sunlit student engineering desk with laptop and open notebook"
@@ -199,13 +199,23 @@ export function ResumeStudioView({
               (e.currentTarget as HTMLImageElement).style.display = 'none';
             }}
           />
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0B1220]/85 via-[#0B1220]/35 to-transparent"
+            aria-hidden="true"
+          />
+          <div className="absolute inset-x-0 bottom-0 px-6 py-4 text-white">
+            <div className="text-[12px] text-[#CBD5E1]">Designed for students & graduates</div>
+            <div className="font-display text-[15px] font-medium text-white">
+              Evidence-based skill & role mapping
+            </div>
+          </div>
         </div>
       </section>
 
       {/* Main Analyzer Form */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-xl border border-[#E2E6EC] bg-white p-6 sm:p-8 space-y-6"
+        className="cl-card p-6 sm:p-8 space-y-6"
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#E2E6EC] pb-5">
           <div>
@@ -361,7 +371,7 @@ export function ResumeStudioView({
           <button
             type="submit"
             disabled={isAnalyzing}
-            className="inline-flex h-[42px] items-center justify-center gap-2 rounded-lg bg-[#1D4ED8] px-6 text-[14px] font-medium text-white hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            className="cl-btn-primary inline-flex h-[44px] items-center justify-center gap-2 rounded-xl px-7 text-[14px] font-semibold whitespace-nowrap shrink-0 disabled:opacity-60"
           >
             {isAnalyzing ? (
               <>
@@ -378,8 +388,13 @@ export function ResumeStudioView({
         </div>
 
         {isAnalyzing && (
-          <div className="rounded-lg bg-[#EFF4FF] px-4 py-3 text-[13px] font-medium text-[#1D4ED8]">
-            {analyzeStage || 'Parsing resume structure and extracting skills...'}
+          <div className="rounded-lg bg-[#EFF4FF] px-4 py-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-3 text-[13px] font-medium text-[#1D4ED8]">
+              <span>{analyzeStage || 'Parsing resume structure and extracting skills...'}</span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#DBEAFE]">
+              <div className="h-full w-1/2 rounded-full bg-[#1D4ED8] animate-progress-sweep" />
+            </div>
           </div>
         )}
 
@@ -393,9 +408,51 @@ export function ResumeStudioView({
         )}
       </form>
 
+      {/* Clean 3-column architectural overview strip when no resume is loaded yet */}
+      {!activeAnalysis && (
+        <section className="cl-card grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DCE3EC]">
+          <div className="p-6 sm:p-7">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#0B1220] font-mono text-[12px] font-medium text-white tabular-nums">
+              01
+            </span>
+            <h3 className="mt-4 font-display text-[18px] font-semibold text-[#0B1220]">
+              Structured Skill Extraction
+            </h3>
+            <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#475569]">
+              Reads PDF or pasted resumes to surface languages, frameworks, data tools, and
+              soft skills with verbatim evidence excerpts.
+            </p>
+          </div>
+          <div className="p-6 sm:p-7">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563EB] font-mono text-[12px] font-medium text-white tabular-nums">
+              02
+            </span>
+            <h3 className="mt-4 font-display text-[18px] font-semibold text-[#0B1220]">
+              Role Fit & Gap Matrix
+            </h3>
+            <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#475569]">
+              Ranks five realistic early-career roles and compares your current proficiency
+              against every core requirement.
+            </p>
+          </div>
+          <div className="p-6 sm:p-7">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#0B1220] font-mono text-[12px] font-medium text-white tabular-nums">
+              03
+            </span>
+            <h3 className="mt-4 font-display text-[18px] font-semibold text-[#0B1220]">
+              12-Week Execution Plan
+            </h3>
+            <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#475569]">
+              Generates phased tasks, portfolio mini-projects, and resume bullet rewrites you
+              can track, print, or export anytime.
+            </p>
+          </div>
+        </section>
+      )}
+
       {/* Interactive Resume Bullet Point Optimizer (shown once a resume is analyzed) */}
       {activeAnalysis && (
-        <section className="rounded-xl border border-[#E2E6EC] bg-white p-6 sm:p-8 space-y-5">
+        <section className="cl-card p-6 sm:p-8 space-y-5">
           <div className="border-b border-[#E2E6EC] pb-4">
             <h2 className="font-display text-[20px] font-semibold text-[#0F172A]">
               Bullet Point Optimizer

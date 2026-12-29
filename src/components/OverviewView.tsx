@@ -79,10 +79,10 @@ export function OverviewView({
       </section>
 
       {/* Single-elevation 4-column metric strip separated by vertical hairlines */}
-      <section className="rounded-xl border border-[#E2E6EC] bg-white grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#E2E6EC]">
+      <section className="cl-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#E2E6EC]">
         <div className="p-6">
           <div className="text-[13px] font-medium text-[#64748B]">Extracted Skills</div>
-          <div className="mt-2 font-display text-[30px] font-semibold leading-none text-[#0F172A] tabular-nums">
+          <div className="mt-2 font-display text-[32px] font-semibold leading-none text-[#0F172A] tabular-nums">
             {analysis.skills.length}
           </div>
           <div className="mt-2 text-[12px] text-[#475569]">
@@ -91,7 +91,7 @@ export function OverviewView({
         </div>
         <div className="p-6">
           <div className="text-[13px] font-medium text-[#64748B]">Target Role Match</div>
-          <div className="mt-2 font-display text-[30px] font-semibold leading-none text-[#1D4ED8] tabular-nums">
+          <div className="mt-2 font-display text-[32px] font-semibold leading-none text-[#1D4ED8] tabular-nums">
             {activeRole ? `${activeRole.matchScore}%` : '—'}
           </div>
           <div className="mt-2 truncate text-[12px] text-[#475569]">
@@ -100,7 +100,7 @@ export function OverviewView({
         </div>
         <div className="p-6">
           <div className="text-[13px] font-medium text-[#64748B]">Open Skill Gaps</div>
-          <div className="mt-2 font-display text-[30px] font-semibold leading-none text-[#0F172A] tabular-nums">
+          <div className="mt-2 font-display text-[32px] font-semibold leading-none text-[#0F172A] tabular-nums">
             {missingGaps.length + partialGaps.length}
           </div>
           <div className="mt-2 text-[12px] text-[#475569] tabular-nums">
@@ -109,18 +109,24 @@ export function OverviewView({
         </div>
         <div className="p-6">
           <div className="text-[13px] font-medium text-[#64748B]">Roadmap Progress</div>
-          <div className="mt-2 font-display text-[30px] font-semibold leading-none text-[#0F172A] tabular-nums">
+          <div className="mt-2 font-display text-[32px] font-semibold leading-none text-[#0F172A] tabular-nums">
             {progressPct}%
           </div>
-          <div className="mt-2 text-[12px] text-[#475569] tabular-nums">
-            {completedCount} of {allTasks.length} tasks completed
+          <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#DCE3EC]">
+            <div
+              className="cl-progress-fill h-full rounded-full transition-all duration-300"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <div className="mt-1.5 text-[12px] text-[#475569] tabular-nums">
+            {completedCount} of {allTasks.length} tasks done
           </div>
         </div>
       </section>
 
       {/* Main 2-column analytics grid */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-5 rounded-xl border border-[#E2E6EC] bg-white p-6 flex flex-col">
+        <div className="lg:col-span-5 cl-card p-6 flex flex-col">
           <div className="flex items-center justify-between gap-4">
             <h2 className="font-display text-[18px] font-semibold text-[#0F172A]">
               Competency Profile
@@ -141,7 +147,7 @@ export function OverviewView({
           </div>
         </div>
 
-        <div className="lg:col-span-7 rounded-xl border border-[#E2E6EC] bg-white p-6 flex flex-col">
+        <div className="lg:col-span-7 cl-card p-6 flex flex-col">
           <div className="flex items-center justify-between gap-4">
             <h2 className="font-display text-[18px] font-semibold text-[#0F172A]">
               Recommended Career Roles
@@ -168,7 +174,7 @@ export function OverviewView({
       </section>
 
       {/* Skill distribution bar */}
-      <section className="rounded-xl border border-[#E2E6EC] bg-white p-6">
+      <section className="cl-card p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
           <h2 className="font-display text-[18px] font-semibold text-[#0F172A]">
             Extracted Skill Distribution
@@ -182,7 +188,7 @@ export function OverviewView({
 
       {/* Priority gaps & next roadmap actions */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-        <div className="rounded-xl border border-[#E2E6EC] bg-white p-6 flex flex-col">
+        <div className="cl-card p-6 flex flex-col">
           <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#E2E6EC]">
             <h2 className="font-display text-[18px] font-semibold text-[#0F172A]">
               Priority Skill Gaps
@@ -236,7 +242,7 @@ export function OverviewView({
           )}
         </div>
 
-        <div className="rounded-xl border border-[#E2E6EC] bg-white p-6 flex flex-col">
+        <div className="cl-card p-6 flex flex-col">
           <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#E2E6EC]">
             <h2 className="font-display text-[18px] font-semibold text-[#0F172A]">
               Up Next on Roadmap
@@ -276,7 +282,7 @@ export function OverviewView({
       </section>
 
       {/* Strengths & Improvement Areas */}
-      <section className="rounded-xl border border-[#E2E6EC] bg-white grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#E2E6EC]">
+      <section className="cl-card grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#E2E6EC]">
         <div className="p-6">
           <h3 className="font-display text-[16px] font-semibold text-[#0F172A]">
             Key Resume Strengths
