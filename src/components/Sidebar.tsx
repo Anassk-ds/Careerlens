@@ -19,6 +19,7 @@ interface SidebarProps {
   activeAnalysis: SavedAnalysis | null;
   onSelectAnalysis: (id: string) => void;
   onDeleteAnalysis: (id: string) => void;
+  storageMode: 'mongodb' | 'local';
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -39,6 +40,7 @@ export function Sidebar({
   activeAnalysis,
   onSelectAnalysis,
   onDeleteAnalysis,
+  storageMode,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
@@ -189,7 +191,9 @@ export function Sidebar({
               {activeAnalysis ? activeAnalysis.analysis.profile.name : 'Student Workspace'}
             </div>
             <div className="truncate text-[12px] text-[#64748B]">
-              {activeAnalysis
+              {storageMode === 'mongodb'
+                ? 'Synced with MongoDB Atlas'
+                : activeAnalysis
                 ? activeAnalysis.analysis.profile.experienceLevel
                 : 'Saved locally in browser'}
             </div>

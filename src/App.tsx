@@ -63,6 +63,7 @@ export default function App() {
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isSendingChat, setIsSendingChat] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [storageMode, setStorageMode] = useState<'mongodb' | 'local'>('local');
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
   );
@@ -77,6 +78,54 @@ export default function App() {
   useEffect(() => {
     saveActiveAnalysisId(activeId);
   }, [activeId]);
+
+  // Hydrate saved analyses from MongoDB Atlas when MONGODB_URI is configured on the server
+  useEffect(() => {
+    let cancelled = false;
+    async function loadFromServer() {
+      try {
+        const res = await fetch('/api/analyses');
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          storage?: 'mongodb' | 'local';
+          items?: SavedAnalysis[];
+        };
+        if (cancelled) return;
+        if (data.storage === 'mongodb') {
+          setStorageMode('mongodb');
+          if (Array.isArray(data.items) && data.items.length > 0) {
+            setSavedAnalyses(data.items);
+            setActiveId((curr) =>
+              curr && data.items!.some((item) => item.id === curr)
+                ? curr
+                : data.items![0].id
+            );
+            setActiveView((curr) => (curr === 'studio' ? 'overview' : curr));
+          }
+        }
+      } catch {
+        // Keep localStorage cache seamlessly if server DB is offline
+      }
+    }
+    void loadFromServer();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const syncPatchToMongo = useCallback(
+    (id: string, body: Record<string, unknown>) => {
+      if (storageMode !== 'mongodb') return;
+      void fetch(`/api/analyses/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }).catch(() => {
+        // Keep optimistic local state intact if transient network issue occurs
+      });
+    },
+    [storageMode]
+  );
 
   const showNotice = useCallback((type: 'success' | 'error', message: string) => {
     setNotice({ type, message });
@@ -148,6 +197,17 @@ export default function App() {
       setSavedAnalyses((prev) => [newRecord, ...prev].slice(0, 15));
       setActiveId(newRecord.id);
       setActiveView('overview');
+
+      if (storageMode === 'mongodb') {
+        void fetch('/api/analyses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newRecord),
+        }).catch(() => {
+          // Local cache retains the analysis if sync fails transiently
+        });
+      }
+
       showNotice(
         'success',
         `Analysis complete for ${analysis.profile.name} — ${analysis.skills.length} skills extracted.`
@@ -188,6 +248,12 @@ export default function App() {
         throw new Error(data.error || 'Unable to regenerate roadmap for this role.');
       }
 
+      const updatedAnalysis: CareerAnalysis = {
+        ...record.analysis,
+        targetRoleId: roleId,
+        skillGaps: data.skillGaps,
+        roadmap: data.roadmap,
+      };
       setSavedAnalyses((prev) =>
         prev.map((item) =>
           item.id === record.id
@@ -195,16 +261,16 @@ export default function App() {
                 ...item,
                 activeTargetRoleId: roleId,
                 completedTaskIds: [],
-                analysis: {
-                  ...item.analysis,
-                  targetRoleId: roleId,
-                  skillGaps: data.skillGaps!,
-                  roadmap: data.roadmap!,
-                },
+                analysis: updatedAnalysis,
               }
             : item
         )
       );
+      syncPatchToMongo(record.id, {
+        activeTargetRoleId: roleId,
+        completedTaskIds: [],
+        analysis: updatedAnalysis,
+      });
       showNotice('success', `Roadmap and skill gaps updated for ${targetRole.title}.`);
     } catch (err) {
       showNotice(
@@ -225,18 +291,20 @@ export default function App() {
       return;
     }
     updateActiveRecord((rec) => ({ ...rec, activeTargetRoleId: roleId }));
+    syncPatchToMongo(activeAnalysis.id, { activeTargetRoleId: roleId });
   };
 
   const handleToggleTask = (taskId: string) => {
-    updateActiveRecord((rec) => {
-      const exists = rec.completedTaskIds.includes(taskId);
-      return {
-        ...rec,
-        completedTaskIds: exists
-          ? rec.completedTaskIds.filter((id) => id !== taskId)
-          : [...rec.completedTaskIds, taskId],
-      };
-    });
+    if (!activeAnalysis) return;
+    const exists = activeAnalysis.completedTaskIds.includes(taskId);
+    const nextTaskIds = exists
+      ? activeAnalysis.completedTaskIds.filter((id) => id !== taskId)
+      : [...activeAnalysis.completedTaskIds, taskId];
+    updateActiveRecord((rec) => ({
+      ...rec,
+      completedTaskIds: nextTaskIds,
+    }));
+    syncPatchToMongo(activeAnalysis.id, { completedTaskIds: nextTaskIds });
   };
 
   const handleOptimizeBullet = async (bullet: string): Promise<BulletRewriteResult> => {
@@ -314,10 +382,12 @@ export default function App() {
         content: data.reply,
         timestamp: new Date().toISOString(),
       };
+      const nextWithReply = [...nextHistory, assistantMsg];
       updateActiveRecord((rec) => ({
         ...rec,
-        chatHistory: [...rec.chatHistory, assistantMsg],
+        chatHistory: nextWithReply,
       }));
+      syncPatchToMongo(activeAnalysis.id, { chatHistory: nextWithReply });
     } catch (err) {
       setChatError(err instanceof Error ? err.message : 'Unable to send message.');
     } finally {
@@ -328,6 +398,9 @@ export default function App() {
   const handleClearChat = () => {
     setChatError(null);
     updateActiveRecord((rec) => ({ ...rec, chatHistory: [] }));
+    if (activeAnalysis) {
+      syncPatchToMongo(activeAnalysis.id, { chatHistory: [] });
+    }
   };
 
   const handleDeleteAnalysis = (id: string) => {
@@ -341,6 +414,11 @@ export default function App() {
       }
       return remaining;
     });
+    if (storageMode === 'mongodb') {
+      void fetch(`/api/analyses/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    }
   };
 
   const renderMainContent = () => {
@@ -430,6 +508,7 @@ export default function App() {
           if (activeView === 'studio') setActiveView('overview');
         }}
         onDeleteAnalysis={handleDeleteAnalysis}
+        storageMode={storageMode}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />

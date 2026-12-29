@@ -5,12 +5,149 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
+import mongoose from 'mongoose';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
+
+// MongoDB Atlas connection & schema (MERN persistence when MONGODB_URI is set)
+const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{4,80}$/;
+
+const chatMessageSubSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    role: { type: String, enum: ['user', 'assistant'], required: true },
+    content: { type: String, required: true },
+    timestamp: { type: String, required: true },
+  },
+  { _id: false }
+);
+
+const savedAnalysisSchema = new mongoose.Schema(
+  {
+    clientId: { type: String, required: true, unique: true, index: true },
+    sourceLabel: { type: String, required: true, default: 'Resume' },
+    resumeExcerpt: { type: String, default: '' },
+    analysis: { type: mongoose.Schema.Types.Mixed, required: true },
+    activeTargetRoleId: { type: String, default: '' },
+    completedTaskIds: { type: [String], default: [] },
+    chatHistory: { type: [chatMessageSubSchema], default: [] },
+  },
+  { timestamps: true }
+);
+
+const SavedAnalysisModel =
+  mongoose.models.SavedAnalysis ||
+  mongoose.model('SavedAnalysis', savedAnalysisSchema);
+
+let mongoConnectPromise: Promise<boolean> | null = null;
+let mongoLastStatus: 'unconfigured' | 'connected' | 'error' = 'unconfigured';
+
+function hasMongoOperatorKey(value: unknown, depth = 0): boolean {
+  if (depth > 8 || value === null || typeof value !== 'object') {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => hasMongoOperatorKey(item, depth + 1));
+  }
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (k.startsWith('$') || k.includes('.')) {
+      return true;
+    }
+    if (hasMongoOperatorKey(v, depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function ensureMongoConnected(): Promise<'connected' | 'unconfigured' | 'error'> {
+  const uri = process.env.MONGODB_URI?.trim();
+  if (!uri) {
+    mongoLastStatus = 'unconfigured';
+    return 'unconfigured';
+  }
+  if (mongoose.connection.readyState === 1) {
+    mongoLastStatus = 'connected';
+    return 'connected';
+  }
+  if (!mongoConnectPromise) {
+    mongoConnectPromise = mongoose
+      .connect(uri, {
+        serverSelectionTimeoutMS: 5000,
+      })
+      .then(() => {
+        mongoLastStatus = 'connected';
+        console.log('MongoDB Atlas connected');
+        return true;
+      })
+      .catch((err) => {
+        mongoLastStatus = 'error';
+        console.error(
+          'MongoDB Atlas connection failed:',
+          err instanceof Error ? err.message.slice(0, 200) : String(err)
+        );
+        return false;
+      })
+      .finally(() => {
+        mongoConnectPromise = null;
+      });
+  }
+  const ok = await mongoConnectPromise;
+  return ok ? 'connected' : 'error';
+}
+
+function serializeMongoDoc(doc: Record<string, unknown>) {
+  const createdAtRaw = doc.createdAt;
+  const createdAt =
+    createdAtRaw instanceof Date
+      ? createdAtRaw.toISOString()
+      : typeof createdAtRaw === 'string'
+      ? createdAtRaw
+      : new Date().toISOString();
+  return {
+    id: String(doc.clientId || ''),
+    createdAt,
+    sourceLabel: String(doc.sourceLabel || 'Resume'),
+    resumeExcerpt: String(doc.resumeExcerpt || ''),
+    analysis: doc.analysis,
+    activeTargetRoleId: String(doc.activeTargetRoleId || ''),
+    completedTaskIds: Array.isArray(doc.completedTaskIds) ? doc.completedTaskIds : [],
+    chatHistory: Array.isArray(doc.chatHistory) ? doc.chatHistory : [],
+  };
+}
+
+function sanitizeChatHistory(raw: unknown) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (m): m is { id: string; role: 'user' | 'assistant'; content: string; timestamp: string } =>
+        Boolean(m) &&
+        typeof m === 'object' &&
+        typeof (m as { id?: unknown }).id === 'string' &&
+        ((m as { role?: unknown }).role === 'user' ||
+          (m as { role?: unknown }).role === 'assistant') &&
+        typeof (m as { content?: unknown }).content === 'string' &&
+        typeof (m as { timestamp?: unknown }).timestamp === 'string'
+    )
+    .slice(-60)
+    .map((m) => ({
+      id: m.id.slice(0, 80),
+      role: m.role,
+      content: m.content.slice(0, 4000),
+      timestamp: m.timestamp.slice(0, 64),
+    }));
+}
+
+function sanitizeTaskIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 80)
+    .slice(0, 100);
+}
 
 // Lazy shared client factory so startup succeeds even before env secrets are populated
 function getAiClient(): GoogleGenAI {
@@ -317,8 +454,179 @@ async function startServer(): Promise<void> {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '10mb' }));
 
-  app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ ok: true, hasKey: Boolean(process.env.GEMINI_API_KEY?.trim()) });
+  app.get('/api/health', async (_req: Request, res: Response) => {
+    const database = process.env.MONGODB_URI?.trim()
+      ? mongoose.connection.readyState === 1
+        ? 'connected'
+        : mongoLastStatus
+      : 'unconfigured';
+    res.json({
+      ok: true,
+      hasKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      database,
+    });
+  });
+
+  // MongoDB Atlas CRUD endpoints for saved CareerLens analyses
+  app.get('/api/analyses', async (_req: Request, res: Response) => {
+    const status = await ensureMongoConnected();
+    if (status === 'unconfigured') {
+      res.json({ storage: 'local', items: [] });
+      return;
+    }
+    if (status === 'error') {
+      res.status(503).json({
+        storage: 'local',
+        error: 'Unable to reach MongoDB Atlas right now. Using local browser storage.',
+        items: [],
+      });
+      return;
+    }
+    try {
+      const docs = await SavedAnalysisModel.find({})
+        .sort({ createdAt: -1 })
+        .limit(30)
+        .lean();
+      res.json({
+        storage: 'mongodb',
+        items: docs.map((d) => serializeMongoDoc(d as unknown as Record<string, unknown>)),
+      });
+    } catch (err) {
+      console.error('MongoDB read error:', err instanceof Error ? err.message.slice(0, 200) : err);
+      res.status(500).json({ error: 'Could not load saved analyses from MongoDB Atlas.' });
+    }
+  });
+
+  app.post('/api/analyses', async (req: Request, res: Response) => {
+    const status = await ensureMongoConnected();
+    if (status !== 'connected') {
+      res.status(status === 'unconfigured' ? 200 : 503).json({ saved: false, storage: 'local' });
+      return;
+    }
+    try {
+      const body = req.body as Record<string, unknown>;
+      const clientId = typeof body.id === 'string' ? body.id.trim() : '';
+      if (!SAFE_ID_PATTERN.test(clientId)) {
+        res.status(400).json({ error: 'Invalid analysis identifier.' });
+        return;
+      }
+      if (!body.analysis || typeof body.analysis !== 'object' || hasMongoOperatorKey(body.analysis)) {
+        res.status(400).json({ error: 'Invalid analysis payload.' });
+        return;
+      }
+
+      const sourceLabel =
+        typeof body.sourceLabel === 'string' ? body.sourceLabel.trim().slice(0, 120) : 'Resume';
+      const resumeExcerpt =
+        typeof body.resumeExcerpt === 'string' ? body.resumeExcerpt.slice(0, 400) : '';
+      const activeTargetRoleId =
+        typeof body.activeTargetRoleId === 'string' ? body.activeTargetRoleId.slice(0, 100) : '';
+      const completedTaskIds = sanitizeTaskIds(body.completedTaskIds);
+      const chatHistory = sanitizeChatHistory(body.chatHistory);
+
+      const savedDoc = await SavedAnalysisModel.findOneAndUpdate(
+        { clientId },
+        {
+          $set: {
+            sourceLabel,
+            resumeExcerpt,
+            analysis: body.analysis,
+            activeTargetRoleId,
+            completedTaskIds,
+            chatHistory,
+          },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      ).lean();
+
+      res.status(201).json({
+        saved: true,
+        storage: 'mongodb',
+        item: serializeMongoDoc(savedDoc as unknown as Record<string, unknown>),
+      });
+    } catch (err) {
+      console.error('MongoDB write error:', err instanceof Error ? err.message.slice(0, 200) : err);
+      res.status(500).json({ error: 'Could not save analysis to MongoDB Atlas.' });
+    }
+  });
+
+  app.patch('/api/analyses/:id', async (req: Request, res: Response) => {
+    const status = await ensureMongoConnected();
+    if (status !== 'connected') {
+      res.status(status === 'unconfigured' ? 200 : 503).json({ saved: false, storage: 'local' });
+      return;
+    }
+    try {
+      const clientId = String(req.params.id || '').trim();
+      if (!SAFE_ID_PATTERN.test(clientId)) {
+        res.status(400).json({ error: 'Invalid analysis identifier.' });
+        return;
+      }
+      const body = req.body as Record<string, unknown>;
+      const updates: Record<string, unknown> = {};
+
+      if (typeof body.activeTargetRoleId === 'string') {
+        updates.activeTargetRoleId = body.activeTargetRoleId.slice(0, 100);
+      }
+      if (body.completedTaskIds !== undefined) {
+        updates.completedTaskIds = sanitizeTaskIds(body.completedTaskIds);
+      }
+      if (body.chatHistory !== undefined) {
+        updates.chatHistory = sanitizeChatHistory(body.chatHistory);
+      }
+      if (body.analysis !== undefined) {
+        if (typeof body.analysis !== 'object' || body.analysis === null || hasMongoOperatorKey(body.analysis)) {
+          res.status(400).json({ error: 'Invalid analysis update payload.' });
+          return;
+        }
+        updates.analysis = body.analysis;
+      }
+
+      if (Object.keys(updates).length === 0) {
+        res.status(400).json({ error: 'No valid fields provided to update.' });
+        return;
+      }
+
+      const updated = await SavedAnalysisModel.findOneAndUpdate(
+        { clientId },
+        { $set: updates },
+        { new: true }
+      ).lean();
+
+      if (!updated) {
+        res.status(404).json({ error: 'Analysis not found in MongoDB Atlas.' });
+        return;
+      }
+
+      res.json({
+        saved: true,
+        storage: 'mongodb',
+        item: serializeMongoDoc(updated as unknown as Record<string, unknown>),
+      });
+    } catch (err) {
+      console.error('MongoDB update error:', err instanceof Error ? err.message.slice(0, 200) : err);
+      res.status(500).json({ error: 'Could not update analysis in MongoDB Atlas.' });
+    }
+  });
+
+  app.delete('/api/analyses/:id', async (req: Request, res: Response) => {
+    const status = await ensureMongoConnected();
+    if (status !== 'connected') {
+      res.status(status === 'unconfigured' ? 200 : 503).json({ deleted: false, storage: 'local' });
+      return;
+    }
+    try {
+      const clientId = String(req.params.id || '').trim();
+      if (!SAFE_ID_PATTERN.test(clientId)) {
+        res.status(400).json({ error: 'Invalid analysis identifier.' });
+        return;
+      }
+      await SavedAnalysisModel.deleteOne({ clientId });
+      res.json({ deleted: true, storage: 'mongodb' });
+    } catch (err) {
+      console.error('MongoDB delete error:', err instanceof Error ? err.message.slice(0, 200) : err);
+      res.status(500).json({ error: 'Could not delete analysis from MongoDB Atlas.' });
+    }
   });
 
   // Analyze uploaded PDF or pasted student resume
@@ -603,6 +911,9 @@ Communication style:
     });
     app.use(vite.middlewares);
   }
+
+  // Attempt initial MongoDB Atlas connection if MONGODB_URI is configured
+  void ensureMongoConnected();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`CareerLens server running on http://localhost:${PORT}`);
