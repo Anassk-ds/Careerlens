@@ -1,0 +1,6 @@
+{
+  "name": "CareerLens",
+  "description": "AI-powered career guidance platform that analyzes student resumes, extracts skills, recommends job roles, identifies skill gaps, and generates personalized learning roadmaps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,521 @@
+import { useState, useEffect, useCallback } from 'react';
+import { Menu, Download, Plus, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { Sidebar } from './components/Sidebar';
+import { OverviewView } from './components/OverviewView';
+import { ResumeStudioView } from './components/ResumeStudioView';
+import { SkillsGapsView } from './components/SkillsGapsView';
+import { RoleMatchesView } from './components/RoleMatchesView';
+import { RoadmapView } from './components/RoadmapView';
+import { CoachView } from './components/CoachView';
+import { EmptyState } from './components/EmptyState';
+import {
+  exportRoadmapMarkdown,
+  loadActiveAnalysisId,
+  loadSavedAnalyses,
+  saveActiveAnalysisId,
+  saveAnalyses,
+} from './lib/storage';
+import type {
+  AppView,
+  BulletRewriteResult,
+  CareerAnalysis,
+  ChatMessage,
+  RoadmapPhase,
+  SavedAnalysis,
+  SkillGapItem,
+} from './types';
+
+const VIEW_LABELS: Record<AppView, string> = {
+  overview: 'Overview',
+  studio: 'Resume Studio',
+  skills: 'Skills & Gaps',
+  roles: 'Role Matches',
+  roadmap: 'Learning Roadmap',
+  coach: 'Career Advisor',
+};
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export default function App() {
+  const [savedAnalyses, setSavedAnalyses] = useState<SavedAnalysis[]>(() =>
+    loadSavedAnalyses()
+  );
+  const [activeId, setActiveId] = useState<string | null>(() => {
+    const initialList = loadSavedAnalyses();
+    const storedActive = loadActiveAnalysisId();
+    if (storedActive && initialList.some((a) => a.id === storedActive)) {
+      return storedActive;
+    }
+    return initialList[0]?.id ?? null;
+  });
+
+  const [activeView, setActiveView] = useState<AppView>(() =>
+    loadSavedAnalyses().length > 0 ? 'overview' : 'studio'
+  );
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Async action states
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analyzeStage, setAnalyzeStage] = useState('');
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [isSendingChat, setIsSendingChat] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(
+    null
+  );
+
+  const activeAnalysis =
+    savedAnalyses.find((item) => item.id === activeId) ?? null;
+
+  useEffect(() => {
+    saveAnalyses(savedAnalyses);
+  }, [savedAnalyses]);
+
+  useEffect(() => {
+    saveActiveAnalysisId(activeId);
+  }, [activeId]);
+
+  const showNotice = useCallback((type: 'success' | 'error', message: string) => {
+    setNotice({ type, message });
+    window.setTimeout(() => {
+      setNotice((curr) => (curr?.message === message ? null : curr));
+    }, 4500);
+  }, []);
+
+  const updateActiveRecord = useCallback(
+    (updater: (record: SavedAnalysis) => SavedAnalysis) => {
+      if (!activeId) return;
+      setSavedAnalyses((prev) =>
+        prev.map((item) => (item.id === activeId ? updater(item) : item))
+      );
+    },
+    [activeId]
+  );
+
+  const handleAnalyze = async (payload: {
+    resumeText: string;
+    targetRoleHint: string;
+    fileBase64?: string;
+    fileMimeType?: string;
+    fileName?: string;
+  }) => {
+    setAnalyzeError(null);
+    setIsAnalyzing(true);
+    setAnalyzeStage('Parsing resume structure and extracting verified skills...');
+
+    const stageTimer1 = window.setTimeout(() => {
+      setAnalyzeStage('Ranking suitable early-career roles and computing skill gaps...');
+    }, 3200);
+    const stageTimer2 = window.setTimeout(() => {
+      setAnalyzeStage('Drafting your personalized 12-week learning roadmap...');
+    }, 6800);
+
+    try {
+      const response = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = (await response.json()) as {
+        analysis?: CareerAnalysis;
+        error?: string;
+      };
+
+      if (!response.ok || !data.analysis) {
+        throw new Error(data.error || 'Could not analyze resume. Please try again.');
+      }
+
+      const analysis = data.analysis;
+      const defaultRoleId =
+        analysis.roleMatches.some((r) => r.id === analysis.targetRoleId)
+          ? analysis.targetRoleId
+          : analysis.roleMatches[0]?.id ?? '';
+
+      const newRecord: SavedAnalysis = {
+        id: makeId('analysis'),
+        createdAt: new Date().toISOString(),
+        sourceLabel: payload.fileName || 'Pasted Resume',
+        resumeExcerpt: payload.resumeText.slice(0, 200),
+        analysis,
+        activeTargetRoleId: defaultRoleId,
+        completedTaskIds: [],
+        chatHistory: [],
+      };
+
+      setSavedAnalyses((prev) => [newRecord, ...prev].slice(0, 15));
+      setActiveId(newRecord.id);
+      setActiveView('overview');
+      showNotice(
+        'success',
+        `Analysis complete for ${analysis.profile.name} — ${analysis.skills.length} skills extracted.`
+      );
+    } catch (err) {
+      setAnalyzeError(err instanceof Error ? err.message : 'Unable to analyze resume.');
+    } finally {
+      window.clearTimeout(stageTimer1);
+      window.clearTimeout(stageTimer2);
+      setIsAnalyzing(false);
+      setAnalyzeStage('');
+    }
+  };
+
+  const regenerateForRole = async (record: SavedAnalysis, roleId: string) => {
+    const targetRole = record.analysis.roleMatches.find((r) => r.id === roleId);
+    if (!targetRole) return;
+
+    setIsRegenerating(true);
+    try {
+      const response = await fetch('/api/roadmap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targetRole: targetRole.title,
+          roleRationale: targetRole.rationale,
+          experienceLevel: record.analysis.profile.experienceLevel,
+          currentSkills: record.analysis.skills.map((s) => s.name),
+          missingSkills: targetRole.missingSkills,
+        }),
+      });
+      const data = (await response.json()) as {
+        skillGaps?: SkillGapItem[];
+        roadmap?: RoadmapPhase[];
+        error?: string;
+      };
+      if (!response.ok || !data.roadmap || !data.skillGaps) {
+        throw new Error(data.error || 'Unable to regenerate roadmap for this role.');
+      }
+
+      setSavedAnalyses((prev) =>
+        prev.map((item) =>
+          item.id === record.id
+            ? {
+                ...item,
+                activeTargetRoleId: roleId,
+                completedTaskIds: [],
+                analysis: {
+                  ...item.analysis,
+                  targetRoleId: roleId,
+                  skillGaps: data.skillGaps!,
+                  roadmap: data.roadmap!,
+                },
+              }
+            : item
+        )
+      );
+      showNotice('success', `Roadmap and skill gaps updated for ${targetRole.title}.`);
+    } catch (err) {
+      showNotice(
+        'error',
+        err instanceof Error ? err.message : 'Could not update roadmap right now.'
+      );
+    } finally {
+      setIsRegenerating(false);
+    }
+  };
+
+  const handleSelectTargetRole = (roleId: string, shouldRegenerate = false) => {
+    if (!activeAnalysis) return;
+    if (shouldRegenerate) {
+      updateActiveRecord((rec) => ({ ...rec, activeTargetRoleId: roleId }));
+      void regenerateForRole(activeAnalysis, roleId);
+      setActiveView('roadmap');
+      return;
+    }
+    updateActiveRecord((rec) => ({ ...rec, activeTargetRoleId: roleId }));
+  };
+
+  const handleToggleTask = (taskId: string) => {
+    updateActiveRecord((rec) => {
+      const exists = rec.completedTaskIds.includes(taskId);
+      return {
+        ...rec,
+        completedTaskIds: exists
+          ? rec.completedTaskIds.filter((id) => id !== taskId)
+          : [...rec.completedTaskIds, taskId],
+      };
+    });
+  };
+
+  const handleOptimizeBullet = async (bullet: string): Promise<BulletRewriteResult> => {
+    const activeRole = activeAnalysis
+      ? activeAnalysis.analysis.roleMatches.find(
+          (r) => r.id === activeAnalysis.activeTargetRoleId
+        ) ?? activeAnalysis.analysis.roleMatches[0]
+      : null;
+
+    const response = await fetch('/api/optimize-bullet', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        bullet,
+        targetRole: activeRole?.title ?? 'Software Engineer',
+        missingSkills: activeRole?.missingSkills ?? [],
+      }),
+    });
+    const data = (await response.json()) as {
+      result?: BulletRewriteResult;
+      error?: string;
+    };
+    if (!response.ok || !data.result) {
+      throw new Error(data.error || 'Could not optimize bullet point.');
+    }
+    return data.result;
+  };
+
+  const handleSendChat = async (content: string) => {
+    if (!activeAnalysis) return;
+    setChatError(null);
+
+    const userMsg: ChatMessage = {
+      id: makeId('msg'),
+      role: 'user',
+      content,
+      timestamp: new Date().toISOString(),
+    };
+    const nextHistory = [...activeAnalysis.chatHistory, userMsg];
+
+    updateActiveRecord((rec) => ({
+      ...rec,
+      chatHistory: [...rec.chatHistory, userMsg],
+    }));
+    setIsSendingChat(true);
+
+    try {
+      const activeRole =
+        activeAnalysis.analysis.roleMatches.find(
+          (r) => r.id === activeAnalysis.activeTargetRoleId
+        ) ?? activeAnalysis.analysis.roleMatches[0];
+
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: nextHistory.map((m) => ({ role: m.role, content: m.content })),
+          context: {
+            name: activeAnalysis.analysis.profile.name,
+            targetRole: activeRole?.title ?? 'early-career tech role',
+            summary: activeAnalysis.analysis.profile.summary,
+            matchedSkills: activeRole?.matchedSkills ?? activeAnalysis.analysis.skills.map((s) => s.name),
+            missingSkills: activeRole?.missingSkills ?? [],
+          },
+        }),
+      });
+      const data = (await response.json()) as { reply?: string; error?: string };
+      if (!response.ok || !data.reply) {
+        throw new Error(data.error || 'Unable to get a response from the advisor.');
+      }
+
+      const assistantMsg: ChatMessage = {
+        id: makeId('msg'),
+        role: 'assistant',
+        content: data.reply,
+        timestamp: new Date().toISOString(),
+      };
+      updateActiveRecord((rec) => ({
+        ...rec,
+        chatHistory: [...rec.chatHistory, assistantMsg],
+      }));
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Unable to send message.');
+    } finally {
+      setIsSendingChat(false);
+    }
+  };
+
+  const handleClearChat = () => {
+    setChatError(null);
+    updateActiveRecord((rec) => ({ ...rec, chatHistory: [] }));
+  };
+
+  const handleDeleteAnalysis = (id: string) => {
+    setSavedAnalyses((prev) => {
+      const remaining = prev.filter((item) => item.id !== id);
+      if (activeId === id) {
+        setActiveId(remaining[0]?.id ?? null);
+        if (remaining.length === 0) {
+          setActiveView('studio');
+        }
+      }
+      return remaining;
+    });
+  };
+
+  const renderMainContent = () => {
+    if (activeView === 'studio') {
+      return (
+        <ResumeStudioView
+          activeAnalysis={activeAnalysis}
+          isAnalyzing={isAnalyzing}
+          analyzeStage={analyzeStage}
+          analyzeError={analyzeError}
+          onAnalyze={handleAnalyze}
+          onOptimizeBullet={handleOptimizeBullet}
+        />
+      );
+    }
+
+    if (!activeAnalysis) {
+      return (
+        <EmptyState
+          title="Analyze your resume first"
+          description="Upload a PDF or paste your resume text in Resume Studio to unlock extracted skills, ranked job role matches, gap analysis, and a personalized learning roadmap."
+          actionLabel="Open Resume Studio"
+          onAction={() => setActiveView('studio')}
+        />
+      );
+    }
+
+    switch (activeView) {
+      case 'overview':
+        return (
+          <OverviewView
+            saved={activeAnalysis}
+            onNavigate={setActiveView}
+            onSelectTargetRole={(roleId) => handleSelectTargetRole(roleId, false)}
+          />
+        );
+      case 'skills':
+        return (
+          <SkillsGapsView
+            saved={activeAnalysis}
+            onSelectTargetRole={(roleId) => handleSelectTargetRole(roleId, false)}
+          />
+        );
+      case 'roles':
+        return (
+          <RoleMatchesView
+            saved={activeAnalysis}
+            isRegenerating={isRegenerating}
+            onSelectTargetRole={handleSelectTargetRole}
+          />
+        );
+      case 'roadmap':
+        return (
+          <RoadmapView
+            saved={activeAnalysis}
+            isRegenerating={isRegenerating}
+            onToggleTask={handleToggleTask}
+            onRegenerateRoadmap={() =>
+              void regenerateForRole(activeAnalysis, activeAnalysis.activeTargetRoleId)
+            }
+          />
+        );
+      case 'coach':
+        return (
+          <CoachView
+            saved={activeAnalysis}
+            isSending={isSendingChat}
+            chatError={chatError}
+            onSendMessage={handleSendChat}
+            onClearChat={handleClearChat}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F7F8FA] text-[#0F172A]">
+      <Sidebar
+        activeView={activeView}
+        onSelectView={setActiveView}
+        savedAnalyses={savedAnalyses}
+        activeAnalysis={activeAnalysis}
+        onSelectAnalysis={(id) => {
+          setActiveId(id);
+          if (activeView === 'studio') setActiveView('overview');
+        }}
+        onDeleteAnalysis={handleDeleteAnalysis}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
+
+      <div className="lg:pl-64 flex flex-col min-h-screen">
+        {/* Single-row top workspace header */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-[#E2E6EC] bg-white/95 backdrop-blur-xs px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E6EC] text-[#334155] hover:bg-[#F7F8FA]"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="flex items-center gap-2 text-[14px] min-w-0">
+              <span className="hidden sm:inline text-[#64748B] whitespace-nowrap">
+                CareerLens
+              </span>
+              <span className="hidden sm:inline text-[#CBD2DC]" aria-hidden="true">
+                /
+              </span>
+              <span className="font-medium text-[#0F172A] truncate">
+                {VIEW_LABELS[activeView]}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            {activeAnalysis && (
+              <button
+                type="button"
+                onClick={() => exportRoadmapMarkdown(activeAnalysis)}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[#CBD2DC] bg-white px-3.5 py-2 text-[13px] font-medium text-[#0F172A] hover:bg-[#F7F8FA] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export Plan</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setActiveView('studio')}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-[13px] font-medium text-white hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>New Analysis</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Main workspace viewport */}
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <div className="mx-auto max-w-[1200px]">
+            {notice && (
+              <div
+                role="status"
+                className={`mb-6 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px] ${
+                  notice.type === 'success'
+                    ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]'
+                    : 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {notice.type === 'success' ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                  )}
+                  <span>{notice.message}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  aria-label="Dismiss notification"
+                  className="rounded p-1 hover:bg-black/5"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {renderMainContent()}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
